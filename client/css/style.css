@@ -2383,14 +2383,16 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 @media screen and (orientation: landscape) {
-	/* Pad the form with safe area insets. */
+	/* Pad the form with safe area insets, never less than the default 2px: on desktop (always
+	   "landscape") the inset is 0, and a 0px -> 6px jump on focus made the input grow and push
+	   the chat up. */
 	#form {
-		padding-bottom: env(safe-area-inset-bottom)
+		padding-bottom: max(2px, env(safe-area-inset-bottom));
 	}
 
-	/* When the form becomes focused, remove the safe area insets padding. A bit of a hack, but seems to work. */
+	/* When the form becomes focused (keyboard open), drop the safe area padding. */
 	#form:focus-within {
-		padding-bottom: 6px; /* Reset to the default padding */
+		padding-bottom: 2px; /* the default #form padding-bottom */
 	}
 }
 
