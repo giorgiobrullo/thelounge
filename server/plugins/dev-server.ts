@@ -1,4 +1,4 @@
-// @ts-expect-error -- vite uses "exports" which requires moduleResolution: "bundler"
+// @ts-ignore -- (fork: ts-ignore, not ts-expect-error: with bun-resolved deps there is no error) vite uses "exports" which requires moduleResolution: "bundler"
 import {createServer as createViteServer} from "vite";
 import express from "express";
 import fs from "fs";
