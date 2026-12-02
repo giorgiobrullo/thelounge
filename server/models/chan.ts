@@ -277,7 +277,7 @@ class Chan {
 		}
 	}
 
-	loadMessages(client: Client, network: Network) {
+	async loadMessages(client: Client, network: Network): Promise<void> {
 		if (!this.isLoggable()) {
 			return;
 		}
@@ -301,7 +301,8 @@ class Chan {
 		}
 
 		try {
-			const messages = client.messageProvider.getMessages(
+			// Chunked and async: see SqliteMessageStorage.getMessagesChunked
+			const messages = await client.messageProvider.getMessagesChunked(
 				network,
 				this,
 				() => client.idMsg++

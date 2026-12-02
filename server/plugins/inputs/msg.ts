@@ -82,7 +82,7 @@ const input: PluginInputHandler = function (network, chan, cmd, args, extras) {
 				index: network.addChannel(newChan),
 			});
 			this.save();
-			newChan.loadMessages(this, network);
+			void newChan.loadMessages(this, network);
 		}
 	}
 

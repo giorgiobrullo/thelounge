@@ -416,6 +416,68 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			.run(network.uuid, channel.name.toLowerCase());
 	}
 
+	/**
+	 * Same result as getMessages(), but read in chunks, yielding to the event loop between them.
+	 * node:sqlite is synchronous: with a large database and a high maxHistory, loading every
+	 * channel at startup in one go blocked the whole server (no web UI) for tens of minutes.
+	 * Chunks use keyset pagination on (time, id), served by the network_channel_time index.
+	 */
+	async getMessagesChunked(
+		network: Network,
+		channel: Channel,
+		nextID: () => number,
+		chunkSize = 1000
+	): Promise<Message[]> {
+		if (!this.isEnabled || Config.values.maxHistory === 0) {
+			return [];
+		}
+
+		const limit = Config.values.maxHistory < 0 ? 100000 : Config.values.maxHistory;
+		const first = this.database.prepare(
+			"SELECT id, msg, type, time, msgid FROM messages WHERE network = ? AND channel = ? ORDER BY time DESC, id DESC LIMIT ?"
+		);
+		const next = this.database.prepare(
+			"SELECT id, msg, type, time, msgid FROM messages WHERE network = ? AND channel = ? AND (time, id) < (?, ?) ORDER BY time DESC, id DESC LIMIT ?"
+		);
+		type Row = {id: number; msg: string; type: string; time: number; msgid: string | null};
+
+		const rows: Row[] = [];
+		const chan = channel.name.toLowerCase();
+
+		while (rows.length < limit) {
+			const n = Math.min(chunkSize, limit - rows.length);
+			const last = rows[rows.length - 1];
+			const batch = (
+				last
+					? next.all(network.uuid, chan, last.time, last.id, n)
+					: first.all(network.uuid, chan, n)
+			) as Row[];
+
+			rows.push(...batch);
+
+			if (batch.length < n || !this.isEnabled) {
+				break;
+			}
+
+			await new Promise((resolve) => setImmediate(resolve));
+		}
+
+		return rows.reverse().map((row): Message => {
+			const msg = JSON.parse(row.msg);
+			msg.time = row.time;
+			msg.type = row.type;
+
+			if (row.msgid) {
+				msg.msgid = row.msgid;
+			}
+
+			const newMsg = new Msg(msg);
+			newMsg.id = nextID();
+
+			return newMsg;
+		});
+	}
+
 	getMessages(network: Network, channel: Channel, nextID: () => number): Message[] {
 		if (!this.isEnabled || Config.values.maxHistory === 0) {
 			return [];

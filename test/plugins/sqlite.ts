@@ -172,6 +172,49 @@ describe("SQLite unit tests", function () {
 		expect(messages.map((m) => m.text)).to.have.ordered.members(["msg 1", "msg 0"]);
 	});
 
+	it("getMessagesChunked returns exactly what getMessages returns", async function () {
+		const originalMaxHistory = Config.values.maxHistory;
+		const net = {uuid: "chunknet"} as any;
+		const chan = {name: "#Chunks"} as any;
+
+		try {
+			// 4 messages per timestamp: chunk boundaries fall inside runs of equal time,
+			// which is what the (time, id) keyset has to get right.
+			for (let i = 0; i < 103; ++i) {
+				store.index(net, chan, new Msg({time: 1000 + Math.floor(i / 4), text: `m${i}`}));
+				store.index(net, {name: "#other"} as any, new Msg({time: 1000 + i, text: `o${i}`}));
+			}
+
+			for (const maxHistory of [50, 103, 500, -1]) {
+				Config.values.maxHistory = maxHistory;
+				let a = 0;
+				let b = 0;
+				const plain = store.getMessages(net, chan, () => a++).map((m) => m.text);
+				const chunked = (await store.getMessagesChunked(net, chan, () => b++, 7)).map(
+					(m) => m.text
+				);
+				expect(chunked).to.deep.equal(plain);
+				expect(new Set(chunked).size).to.equal(chunked.length);
+			}
+
+			Config.values.maxHistory = 0;
+			expect(await store.getMessagesChunked(net, chan, () => 0)).to.have.lengthOf(0);
+		} finally {
+			Config.values.maxHistory = originalMaxHistory;
+		}
+	});
+
+	it("getMessagesChunked pages through the index without sorting", function () {
+		const plan = store.database
+			.prepare(
+				"EXPLAIN QUERY PLAN SELECT id, msg, type, time, msgid FROM messages WHERE network = ? AND channel = ? AND (time, id) < (?, ?) ORDER BY time DESC, id DESC LIMIT ?"
+			)
+			.all("n", "#c", 1, 1, 10) as {detail: string}[];
+		const details = plan.map((row) => row.detail).join("\n");
+		expect(details).to.include("USING INDEX network_channel_time");
+		expect(details).to.not.include("TEMP B-TREE");
+	});
+
 	it("deletes only the types it should", function () {
 		const baseDate = new Date();
 

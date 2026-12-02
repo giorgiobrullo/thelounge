@@ -208,11 +208,18 @@ class Client {
 			let delay = client.manager.clients.length * 500;
 			client.networks.forEach((network) => {
 				setTimeout(() => {
-					network.channels.forEach((channel) => channel.loadMessages(client, network));
+					// One channel at a time, each read in chunks: the server keeps answering (web UI,
+					// other users) while history loads, and history arrives via "more" events.
+					// Connect only afterwards, as before, so live messages are not also in the loaded history.
+					void (async () => {
+						for (const channel of [...network.channels]) {
+							await channel.loadMessages(client, network);
+						}
 
-					if (!network.userDisconnected && network.irc) {
-						network.irc.connect();
-					}
+						if (!network.userDisconnected && network.irc) {
+							network.irc.connect();
+						}
+					})();
 				}, delay);
 
 				delay += 1000 + Math.floor(Math.random() * 1000);
@@ -388,7 +395,7 @@ class Client {
 
 		if (!isStartup) {
 			client.save();
-			network.channels.forEach((channel) => channel.loadMessages(client, network));
+			network.channels.forEach((channel) => void channel.loadMessages(client, network));
 		}
 	}
 
